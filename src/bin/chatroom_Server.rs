@@ -68,20 +68,9 @@
                 -- must enter a code to allow connection for private messaging request??
 
 
+
     -- want to send STATUS CODES
-    OVER BREAK --
-        Develop a user interface
 
-        HAVE SERVER COMPLETED BY TUESDAY!!! DEC 1
-        SUBMIT USING GITHUB
-
-        GITHUB REQS:
-            - create a crate and upload EVERYTHING into the crate then upload that to git hub
-            - (can use desktop or command line)
-            - push to git hub
-            - create git hub repository and add everything to LOCAL REPOSITORY then configure a remote
-                repository(URL) that will push to GitHub
-    
     ULTIMETLY
         - will be able to get server to put into container to put in a docker container
 
@@ -238,8 +227,8 @@ fn handle_client (
                         break;
                     }
 
-                    else if let Some(text) = message.strip_prefix("MESSAGE ") {
-                        if message.strip_prefix("MESSAGE ").expect("REASON").len() > 1000{
+                    else if let Some(text) = message.strip_prefix("PUBLIC ") {
+                        if message.strip_prefix("PUBLIC ").expect("REASON").len() > 1000{
                             println!("Client {client_id}'s message exceeded the length limit.");
                             continue;
                         }
@@ -250,6 +239,49 @@ fn handle_client (
                             drop(clients_lock);
                             broadcast_message(&notification, &clients);
                             println!("\n{notification}");
+                        }
+                    }
+
+                    else if let Some(remaining) = message.strip_prefix("PRIVATE "){
+                        if message.strip_prefix("PRIVATE ").expect("REASON").len() > 1000{
+                            println!("Client {client_id}'s message exceeded the length limit.");
+                            continue;
+                        }
+                        
+                        let clients_lock = clients.lock().unwrap();
+                        let mut parts = remaining.splitn(2, ' ');
+
+                        let recipient = match parts.next() {
+                            Some(name) => name, 
+                            None => continue
+                        };
+
+                        let text = match parts.next() {
+                            Some(text) => text,
+                            None => continue
+                        };
+
+                        if let Some((sender, _)) = clients_lock.get(&client_id) {
+                            let sender_name = sender.clone();
+
+                            drop(clients_lock);
+
+                            private_message(
+                                &sender_name,
+                                recipient,
+                                text,
+                                &clients
+                            );
+
+                            if let Err(r) = writeln!(reader.get_ref(), "Recipient {recipient} cannot be found"){
+                                    eprintln!("Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
+
+                            println!(
+                                "[PRIVATE] {sender_name} -> {recipient}: {text}"
+                            );
                         }
                     }
 
@@ -297,3 +329,35 @@ fn broadcast_message(message: &str, clients: &Clients) {
         }
     }
 }// end of brodcast funciton
+
+fn private_message(
+    sender: &str,
+    recipient: &str,
+    text: &str,
+    clients: &Clients
+){
+    let mut clients_lock = clients.lock().unwrap();
+    let mut found = false;
+
+    for(_, (username, stream)) in clients_lock.iter_mut() {
+        if username == recipient {
+            found = true;
+            let message = format!(
+                "[PRIVATE] {sender}: {text}"
+            );
+
+            if let Err(e) = writeln!(stream, "{message}") {
+                eprintln!(
+                    "Failed to send private message to {recipient}: {e}"
+                );
+            }
+            return;
+        }
+    }
+
+    if !found {
+            println!(
+                "Recipient {recipient} was not found."
+            );
+        }
+}//end of private_message function
