@@ -155,16 +155,6 @@ fn is_valid_username(username: &str) -> bool {
                         username.chars().all(|c| { c.is_ascii_alphanumeric()})
 } // end of is_valid_username
 
-fn broadcast_message(message: &str, clients: &Clients) {
-    let mut clients_lock = clients.lock().unwrap();
-
-    for(client_id, (username, stream)) in clients_lock.iter_mut() {
-        if let Err(e) = writeln!(stream, "message") {
-            eprintln!("Failed to send message to {username}(ID {client_id}): {e}");
-        }
-    }
-}// end of brodcast funciton
-
 fn handle_client (
     client_id: usize,
     stream: TcpStream,
@@ -225,19 +215,16 @@ fn handle_client (
 
                             joined = true;
 
-                            println!("\n{username} joined the chatroom.");
-                            if let Err(r) = writeln!(reader.get_ref(), "\n{username} joined the chatroom."){
-                                eprintln!("{username} was not properly connected!");
-                            }
-
-                            //write.write_all("\n{username} joined the chatroom.").await;
-                        
-                            
+                            let notification = format!("{username} joined the chatroom");
                             println!("\nCurrent members connected: ");
 
                             for(_, (name, _)) in clients_lock.iter() {
                                 println!("- {name}");
                             }
+                            drop(clients_lock);
+                            broadcast_message(&notification, &clients);
+                            println!("\n{notification}");
+                            
                         } // end of if !joined
 
                         else {
@@ -259,7 +246,10 @@ fn handle_client (
                         let clients_lock = clients.lock().unwrap();
 
                         if let Some((username, _)) = clients_lock.get(&client_id) {
-                            println!("{username}: {text}");
+                            let notification = format!("{username}: {text}");
+                            drop(clients_lock);
+                            broadcast_message(&notification, &clients);
+                            println!("\n{notification}");
                         }
                     }
 
@@ -282,12 +272,28 @@ fn handle_client (
         let mut clients_lock = clients.lock().unwrap();
 
         if let Some((username, _)) = clients_lock.remove(&client_id) {
-            println!("\n{username} left the chatroom.");
-
+            let notification = format!(
+                "\n{username} left the chatroom!"
+            );
+            println!("\n{notification}");
+            
             println!("\nUpdated membership:");
 
             for(_, (name, _)) in clients_lock.iter() {
                 println!("- {name}");
             }
+
+            drop(clients_lock);
+            broadcast_message(&notification, &clients);
+        }
+    } //end of handle client
+
+fn broadcast_message(message: &str, clients: &Clients) {
+    let mut clients_lock = clients.lock().unwrap();
+
+    for(client_id, (username, stream)) in clients_lock.iter_mut() {
+        if let Err(e) = writeln!(stream, "{message}") {
+            eprintln!("Failed to send message to {username}(ID {client_id}): {e}");
         }
     }
+}// end of brodcast funciton
