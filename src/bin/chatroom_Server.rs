@@ -120,8 +120,6 @@ fn main() {
                     }
                 };
 
-                //clients.lock().unwrap().insert(client_id, client);
-
                 thread::spawn(move || {
                     handle_client(
                         client_id,
@@ -138,6 +136,25 @@ fn main() {
         }
     }
 } // end of main
+
+    /*
+    ALL STATUS CODES
+        100	The client has joined the chatroom
+        101	That username is already in use by someone in the room
+        102	The username is longer than 16 characters
+        103	The username contains a character other than a-z, A-Z, or 0-9
+        104	The username is missing or empty
+        200	The client has exited, and the server is closing the connection
+        300	The public message was accepted for delivery
+        301	The public message is longer than 1000 characters
+        400	The private message was accepted for delivery
+        401	No user with that username is in the room
+        402	The private message is longer than 1000 characters
+        403	The recipient username is missing, empty, longer than 16 characters, 
+            or contains an illegal character
+        500	The line is malformed, is not valid UTF-8, is not allowed in the connection's current state,
+         or the message contains a carriage return or line feed
+        */
 
 fn is_valid_username(username: &str) -> bool {
                         !username.is_empty() &&
@@ -171,14 +188,9 @@ fn handle_client (
                             if username.is_empty() || username.len() > 16 || !is_valid_username(username)
                             {
                                 println!("Invalid username from client {client_id}");
-                                break;
-
-                                //Instead of immediently breaking send a message back to enter a 
-                                // diffrent username
-
-                                //Still don't allow user to connect!!
+                                continue;
                             }
-                            
+
                             let mut clients_lock = clients.lock().unwrap();
 
                             if clients_lock.values().any(|(name, _) | name == username)
@@ -272,12 +284,6 @@ fn handle_client (
                                 text,
                                 &clients
                             );
-
-                            if let Err(r) = writeln!(reader.get_ref(), "Recipient {recipient} cannot be found"){
-                                    eprintln!("Failed to send message: {r}");
-                                    break;
-                                }
-                                continue;
 
                             println!(
                                 "[PRIVATE] {sender_name} -> {recipient}: {text}"
