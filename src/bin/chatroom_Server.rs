@@ -201,7 +201,7 @@ fn handle_client (
                                 continue;
                             }
 
-                            if !is_valid_username(username) & !username.is_empty(){
+                            if !is_valid_username(username) && !username.is_empty(){
                                 if let Err(r) = writeln!(reader.get_ref(), "{INVALID_CHARACTER_STATUS} You're username  contains an invalid charecter. Make sure it only contains characters a-z, A-Z and/or 0-9"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
@@ -267,7 +267,8 @@ fn handle_client (
                     }
 
                     else if let Some(text) = message.strip_prefix("PUBLIC ") {
-                        if message.strip_prefix("PUBLIC ").expect("REASON").len() > 1000{
+                        println!("RAW MESSAGE: {:?}", message);
+                        if message.strip_prefix("PUBLIC ").expect("REASON").chars().count() > 1000{
                             if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_TOO_LONG} Your message was too long, must be under 1000 characters"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
@@ -279,7 +280,6 @@ fn handle_client (
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
-                                continue;
                         }
 
 
@@ -294,7 +294,7 @@ fn handle_client (
                     }
 
                     else if let Some(remaining) = message.strip_prefix("PRIVATE "){
-                        if message.strip_prefix("PRIVATE ").expect("REASON").len() > 1000{
+                        if message.strip_prefix("PRIVATE ").expect("REASON").chars().count() > 1000{
                             if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_TOO_LONG} Your message was too long, must be under 1000 characters"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
@@ -307,7 +307,6 @@ fn handle_client (
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
-                                continue;
                         }
                         
                         let clients_lock = clients.lock().unwrap();
@@ -438,3 +437,7 @@ fn private_message(
         }
     }
 }//end of private_message function
+
+fn is_valid_message(message: &str) -> bool {
+    !message.trim().is_empty()
+}
