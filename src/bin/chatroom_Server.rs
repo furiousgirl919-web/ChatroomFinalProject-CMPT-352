@@ -186,7 +186,7 @@ fn handle_client (
                             let username = username.trim();
                             if username.is_empty()
                             {
-                                if let Err(r) = writeln!(reader.get_ref(), "{MISSING_OR_EMPTY_STATUS} You did not enter a username"){
+                                if let Err(r) = writeln!(reader.get_ref(), "{MISSING_OR_EMPTY_STATUS}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -194,7 +194,7 @@ fn handle_client (
                             }
 
                             if username.len() > 16{
-                                if let Err(r) = writeln!(reader.get_ref(), "{TOO_LONG_STATUS} You're username was too long. Max characters is 16"){
+                                if let Err(r) = writeln!(reader.get_ref(), "{TOO_LONG_STATUS}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -202,7 +202,7 @@ fn handle_client (
                             }
 
                             if !is_valid_username(username) && !username.is_empty(){
-                                if let Err(r) = writeln!(reader.get_ref(), "{INVALID_CHARACTER_STATUS} You're username  contains an invalid charecter. Make sure it only contains characters a-z, A-Z and/or 0-9"){
+                                if let Err(r) = writeln!(reader.get_ref(), "{INVALID_CHARACTER_STATUS}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -213,7 +213,7 @@ fn handle_client (
 
                             if clients_lock.values().any(|(name, _) | name == username)
                             {
-                                if let Err(r) = writeln!(reader.get_ref(), "{IN_USE_STATUS} Username {username} is already in use"){
+                                if let Err(r) = writeln!(reader.get_ref(), "{IN_USE_STATUS}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -221,7 +221,7 @@ fn handle_client (
                                 
                             }
 
-                            if let Err(r) = writeln!(reader.get_ref(), "{JOINED_STATUS} You have succesfully joined the chatroom!"){
+                            if let Err(r) = writeln!(reader.get_ref(), "{JOINED_STATUS}"){
                                 eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                 continue;            
                             }
@@ -240,7 +240,7 @@ fn handle_client (
 
                             joined = true;
 
-                            let notification = format!("{username} joined the chatroom");
+                            let notification = format!("JOINED {username}");
                             println!("\nCurrent members connected: ");
 
                             for(_, (name, _)) in clients_lock.iter() {
@@ -260,23 +260,23 @@ fn handle_client (
 
                     else if message == "EXIT" {
                         println!("\nClient {client_id} requested to leave.");
-                        if let Err(r) = writeln!(reader.get_ref(), "{EXITED_STATUS} You have been successfully logged out"){
+                        if let Err(r) = writeln!(reader.get_ref(), "{EXITED_STATUS}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                 }
                         break;
                     }
 
                     else if let Some(text) = message.strip_prefix("PUBLIC ") {
-                        println!("RAW MESSAGE: {:?}", message);
+                        //println!("RAW MESSAGE: {:?}", message);
                         if message.strip_prefix("PUBLIC ").expect("REASON").chars().count() > 1000{
-                            if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_TOO_LONG} Your message was too long, must be under 1000 characters"){
+                            if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_TOO_LONG}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
                                 continue;
                         }
                         else{
-                            if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_ACCEPTED} Your message was sent successfully"){
+                            if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_ACCEPTED}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -286,7 +286,7 @@ fn handle_client (
                         let clients_lock = clients.lock().unwrap();
 
                         if let Some((username, _)) = clients_lock.get(&client_id) {
-                            let notification = format!("{username}: {text}");
+                            let notification = format!("[PUBLIC] {username}: {text}");
                             drop(clients_lock);
                             broadcast_message(&notification, &clients);
                             println!("\n{notification}");
@@ -295,7 +295,7 @@ fn handle_client (
 
                     else if let Some(remaining) = message.strip_prefix("PRIVATE "){
                         if message.strip_prefix("PRIVATE ").expect("REASON").chars().count() > 1000{
-                            if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_TOO_LONG} Your message was too long, must be under 1000 characters"){
+                            if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_TOO_LONG}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -303,7 +303,7 @@ fn handle_client (
                         }
 
                         else{
-                             if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_ACCEPTED} Your message was sent successfully"){
+                             if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_ACCEPTED}"){
                                     eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
@@ -336,7 +336,7 @@ fn handle_client (
                             );
 
                             println!(
-                                "[PRIVATE] {sender_name} -> {recipient}: {text}"
+                                "[PRIVATE] {sender_name} {text}"
                             );
                         }
                     }
@@ -361,7 +361,7 @@ fn handle_client (
 
         if let Some((username, _)) = clients_lock.remove(&client_id) {
             let notification = format!(
-                "\n{username} left the chatroom!"
+                "\nLEFT {username}"
             );
             println!("\n{notification}");
             
@@ -413,31 +413,27 @@ fn private_message(
     }
 
     if !found {
-        if let Err(r) = writeln!(sender_stream, "{USERNAME_NOT_FOUND} There are currently no joined users with that username"){
+        if let Err(r) = writeln!(sender_stream, "{USERNAME_NOT_FOUND}"){
             eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
             }
         }
 
     if recipient.is_empty()
         {
-            if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME} You did not enter a username"){
+            if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME}"){
                 eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
             }
         }
 
     if recipient.len() > 16{
-        if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME} That username was too long. Max characters is 16"){
+        if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME}"){
             eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
         }
     }
 
     if !is_valid_username(recipient){
-        if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME} That username  contains an invalid charecter. Make sure it only contains characters a-z, A-Z and/or 0-9"){
+        if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME}"){
             eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
         }
     }
 }//end of private_message function
-
-fn is_valid_message(message: &str) -> bool {
-    !message.trim().is_empty()
-}
