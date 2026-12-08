@@ -86,12 +86,30 @@ pub const PORT: u16 = 3500;
 
 type Clients = Arc<Mutex<HashMap<usize, (String, TcpStream)>>>;
 
+const JOINED_STATUS: u16 = 100;
+const IN_USE_STATUS: u16 = 101;
+const TOO_LONG_STATUS: u16 = 102;
+const INVALID_CHARACTER_STATUS: u16 = 103;
+const MISSING_OR_EMPTY_STATUS: u16 = 104;
+
+const EXITED_STATUS: u16 = 200;
+
+const PUBLIC_MESSAGE_ACCEPTED: u16 = 300;
+const PUBLIC_MESSAGE_TOO_LONG: u16 = 301;
+
+const PRIVATE_MESSAGE_ACCEPTED: u16 = 400;
+const USERNAME_NOT_FOUND: u16 = 401;
+const PRIVATE_MESSAGE_TOO_LONG: u16 = 402;
+const INVALID_RECIPIENT_USERNAME: u16 = 403;
+
+const ERROR_STAUTS: u16 = 500;
+
 fn main() {
 //The default port.
     let listener = match TcpListener::bind(("0.0.0.0", PORT)) {
         Ok(listener) => listener,
         Err(e) => {
-            eprintln!("Failed to bind: {e}");
+            eprintln!("{ERROR_STAUTS} Failed to bind: {e}");
             return;
         }
     };
@@ -115,7 +133,7 @@ fn main() {
                 let reader_stream = match client.try_clone() {
                     Ok(stream) => stream,
                     Err(e) => {
-                        eprintln!("Failed to clone socket: {e}");
+                        eprintln!("{ERROR_STAUTS} Failed to clone socket: {e}");
                         continue;
                     }
                 };
@@ -131,30 +149,11 @@ fn main() {
             }
 
             Err(e) => {
-                eprintln!("Connection error: {e}");
+                eprintln!("{ERROR_STAUTS} Connection error: {e}");
             }
         }
     }
 } // end of main
-
-    /*
-    ALL STATUS CODES
-        100	The client has joined the chatroom
-        101	That username is already in use by someone in the room
-        102	The username is longer than 16 characters
-        103	The username contains a character other than a-z, A-Z, or 0-9
-        104	The username is missing or empty
-        200	The client has exited, and the server is closing the connection
-        300	The public message was accepted for delivery
-        301	The public message is longer than 1000 characters
-        400	The private message was accepted for delivery
-        401	No user with that username is in the room
-        402	The private message is longer than 1000 characters
-        403	The recipient username is missing, empty, longer than 16 characters, 
-            or contains an illegal character
-        500	The line is malformed, is not valid UTF-8, is not allowed in the connection's current state,
-         or the message contains a carriage return or line feed
-        */
 
 fn is_valid_username(username: &str) -> bool {
                         !username.is_empty() &&
@@ -185,9 +184,28 @@ fn handle_client (
                         if let Some(username) = message.strip_prefix("JOIN ") {
 
                             let username = username.trim();
-                            if username.is_empty() || username.len() > 16 || !is_valid_username(username)
+                            if username.is_empty()
                             {
-                                println!("Invalid username from client {client_id}");
+                                if let Err(r) = writeln!(reader.get_ref(), "{MISSING_OR_EMPTY_STATUS} You did not enter a username"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
+                            }
+
+                            if username.len() > 16{
+                                if let Err(r) = writeln!(reader.get_ref(), "{TOO_LONG_STATUS} You're username was too long. Max characters is 16"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
+                            }
+
+                            if !is_valid_username(username) & !username.is_empty(){
+                                if let Err(r) = writeln!(reader.get_ref(), "{INVALID_CHARACTER_STATUS} You're username  contains an invalid charecter. Make sure it only contains characters a-z, A-Z and/or 0-9"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
                                 continue;
                             }
 
@@ -195,11 +213,17 @@ fn handle_client (
 
                             if clients_lock.values().any(|(name, _) | name == username)
                             {
-                                if let Err(r) = writeln!(reader.get_ref(), "Username {username} is already in use"){
-                                    eprintln!("Failed to send message: {r}");
+                                if let Err(r) = writeln!(reader.get_ref(), "{IN_USE_STATUS} Username {username} is already in use"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
                                     break;
                                 }
                                 continue;
+                                
+                            }
+
+                            if let Err(r) = writeln!(reader.get_ref(), "{JOINED_STATUS} You have succesfully joined the chatroom!"){
+                                eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                continue;            
                             }
 
                             let write_stream = match reader.get_ref().try_clone()
@@ -207,7 +231,7 @@ fn handle_client (
                                 Ok(stream) => stream,
 
                                 Err(e) => {
-                                    eprintln!("Failed to clone socket: {e}");
+                                    eprintln!("{ERROR_STAUTS} Failed to clone socket: {e}");
                                     break;
                                 }
                             };
@@ -236,14 +260,29 @@ fn handle_client (
 
                     else if message == "EXIT" {
                         println!("\nClient {client_id} requested to leave.");
+                        if let Err(r) = writeln!(reader.get_ref(), "{EXITED_STATUS} You have been successfully logged out"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                }
                         break;
                     }
 
                     else if let Some(text) = message.strip_prefix("PUBLIC ") {
                         if message.strip_prefix("PUBLIC ").expect("REASON").len() > 1000{
-                            println!("Client {client_id}'s message exceeded the length limit.");
-                            continue;
+                            if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_TOO_LONG} Your message was too long, must be under 1000 characters"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
                         }
+                        else{
+                            if let Err(r) = writeln!(reader.get_ref(), "{PUBLIC_MESSAGE_ACCEPTED} Your message was sent successfully"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
+                        }
+
+
                         let clients_lock = clients.lock().unwrap();
 
                         if let Some((username, _)) = clients_lock.get(&client_id) {
@@ -256,8 +295,19 @@ fn handle_client (
 
                     else if let Some(remaining) = message.strip_prefix("PRIVATE "){
                         if message.strip_prefix("PRIVATE ").expect("REASON").len() > 1000{
-                            println!("Client {client_id}'s message exceeded the length limit.");
-                            continue;
+                            if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_TOO_LONG} Your message was too long, must be under 1000 characters"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
+                        }
+
+                        else{
+                             if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_ACCEPTED} Your message was sent successfully"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                    break;
+                                }
+                                continue;
                         }
                         
                         let clients_lock = clients.lock().unwrap();
@@ -280,9 +330,10 @@ fn handle_client (
 
                             private_message(
                                 &sender_name,
+                                reader.get_mut(),
                                 recipient,
                                 text,
-                                &clients
+                                &clients,
                             );
 
                             println!(
@@ -302,7 +353,7 @@ fn handle_client (
                 }
 
                 Err(e) => {
-                    eprintln!("Reading error: {e}");
+                    eprintln!("{ERROR_STAUTS} Reading error: {e}");
                     break;
                 }
             }
@@ -331,13 +382,14 @@ fn broadcast_message(message: &str, clients: &Clients) {
 
     for(client_id, (username, stream)) in clients_lock.iter_mut() {
         if let Err(e) = writeln!(stream, "{message}") {
-            eprintln!("Failed to send message to {username}(ID {client_id}): {e}");
+            eprintln!("{ERROR_STAUTS} Failed to send message to {username}(ID {client_id}): {e}");
         }
     }
 }// end of brodcast funciton
 
 fn private_message(
     sender: &str,
+    sender_stream: &mut TcpStream,
     recipient: &str,
     text: &str,
     clients: &Clients
@@ -354,7 +406,7 @@ fn private_message(
 
             if let Err(e) = writeln!(stream, "{message}") {
                 eprintln!(
-                    "Failed to send private message to {recipient}: {e}"
+                    "{ERROR_STAUTS} Failed to send private message to {recipient}: {e}"
                 );
             }
             return;
@@ -362,8 +414,27 @@ fn private_message(
     }
 
     if !found {
-            println!(
-                "Recipient {recipient} was not found."
-            );
+        if let Err(r) = writeln!(sender_stream, "{USERNAME_NOT_FOUND} There are currently no joined users with that username"){
+            eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+            }
         }
+
+    if recipient.is_empty()
+        {
+            if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME} You did not enter a username"){
+                eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+            }
+        }
+
+    if recipient.len() > 16{
+        if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME} That username was too long. Max characters is 16"){
+            eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+        }
+    }
+
+    if !is_valid_username(recipient){
+        if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME} That username  contains an invalid charecter. Make sure it only contains characters a-z, A-Z and/or 0-9"){
+            eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+        }
+    }
 }//end of private_message function
