@@ -253,7 +253,9 @@ fn handle_client (
                         } // end of if !joined
 
                         else {
-                            println!("User {client_id} must JOIN before you can message.");
+                            if let Err(r) = writeln!(reader.get_ref(), "{MISSING_OR_EMPTY_STATUS}"){
+                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
+                                }
                             break;
                         }
                     }
