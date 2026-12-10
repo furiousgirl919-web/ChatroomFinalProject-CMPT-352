@@ -181,7 +181,7 @@ fn handle_client (
                     );
 
                     if !joined{
-                        if let Some(username) = message.strip_prefix("JOIN ") {
+                        if let Some(username) = message.strip_prefix("JOIN") {
 
                             let username = username.trim();
                             if username.is_empty()
@@ -288,7 +288,7 @@ fn handle_client (
                         let clients_lock = clients.lock().unwrap();
 
                         if let Some((username, _)) = clients_lock.get(&client_id) {
-                            let notification = format!("[PUBLIC] {username}: {text}");
+                            let notification = format!("PUBLIC {username}: {text}");
                             drop(clients_lock);
                             broadcast_message(&notification, &clients);
                             println!("\n{notification}");
@@ -302,13 +302,6 @@ fn handle_client (
                                     break;
                                 }
                                 continue;
-                        }
-
-                        else{
-                             if let Err(r) = writeln!(reader.get_ref(), "{PRIVATE_MESSAGE_ACCEPTED}"){
-                                    eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
-                                    break;
-                                }
                         }
                         
                         let clients_lock = clients.lock().unwrap();
@@ -402,14 +395,21 @@ fn private_message(
         if username == recipient {
             found = true;
             let message = format!(
-                "[PRIVATE] {sender}: {text}"
+                "PRIVATE {sender}: {text}"
             );
 
             if let Err(e) = writeln!(stream, "{message}") {
                 eprintln!(
                     "{ERROR_STAUTS} Failed to send private message to {recipient}: {e}"
                 );
+                return;
             }
+
+            let _ = writeln!(
+                sender_stream,
+                "{PRIVATE_MESSAGE_ACCEPTED}"
+            );
+
             return;
         }
     }
@@ -418,6 +418,7 @@ fn private_message(
         if let Err(r) = writeln!(sender_stream, "{USERNAME_NOT_FOUND}"){
             eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
             }
+            return;
         }
 
     if recipient.is_empty()
@@ -425,17 +426,20 @@ fn private_message(
             if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME}"){
                 eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
             }
+            return;
         }
 
     if recipient.len() > 16{
         if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME}"){
             eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
         }
+        return;
     }
 
     if !is_valid_username(recipient){
         if let Err(r) = writeln!(sender_stream, "{INVALID_RECIPIENT_USERNAME}"){
             eprintln!("{ERROR_STAUTS} Failed to send message: {r}");
         }
+        return;
     }
 }//end of private_message function
